@@ -8,6 +8,7 @@ with route_base as (
         origin_state_code,
         dest_state_code,
         route_distance_category,
+        is_chronic_delay_route,
 
         max(avg_distance_miles) over (
             partition by route_key
@@ -31,6 +32,7 @@ enriched as (
 
         origin_state_code,
         dest_state_code,
+        is_chronic_delay_route,
 
         case
             when origin_state_code is null
