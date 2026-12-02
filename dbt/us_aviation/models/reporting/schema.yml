@@ -1,0 +1,1024 @@
+version: 2
+
+models:
+
+  - name: rpt_executive_kpis
+    description: >
+      Reporting table untuk Dashboard 1 — Executive Aviation Overview.
+      Grain: satu baris = satu flight_date × carrier_type × is_big4_carrier.
+      Memuat KPI volume scheduled/operated/cancelled, OTP rate, delay hours,
+      paparan rute delay kronis, dan breakdown controllability penyebab delay
+      (Direct, Indirect, External) untuk analisis tren 2019–2023 dan dampak COVID-19.
+    tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns:
+              - date_key
+              - carrier_type
+              - is_big4_carrier
+    columns:
+      - name: date_key
+        description: Integer surrogate key tanggal (YYYYMMDD) dari dim_date
+        tests:
+          - not_null
+      - name: flight_date
+        description: Tanggal penerbangan (kolom partisi bulanan)
+        tests:
+          - not_null
+      - name: year
+        description: Tahun penerbangan (2019–2023)
+        tests:
+          - not_null
+      - name: quarter
+        description: Nomor kuartal (1–4)
+      - name: quarter_label
+        description: Label kuartal (Q1–Q4)
+      - name: month
+        description: Nomor bulan (1–12)
+      - name: month_name
+        description: Nama bulan
+      - name: day
+        description: Hari dalam bulan
+      - name: season
+        description: Musim meteorologis AS (Winter, Spring, Summer, Fall)
+        tests:
+          - not_null
+      - name: covid_period
+        description: Fase COVID-19 (Pre-Covid, COVID Impact, Recovery)
+        tests:
+          - not_null
+      - name: carrier_type
+        description: Kategori model bisnis maskapai (Legacy, Low-Cost, Mid-Size, Ultra Low-Cost, Regional, Other)
+        tests:
+          - not_null
+      - name: is_big4_carrier
+        description: True jika termasuk Big 4 carriers (AA, DL, UA, WN)
+        tests:
+          - not_null
+      - name: total_scheduled_flights
+        description: Total penerbangan terjadwal (additive)
+        tests:
+          - not_null
+      - name: total_operated_flights
+        description: Total penerbangan yang dioperasikan (is_cancelled = false, additive)
+        tests:
+          - not_null
+      - name: total_cancelled_flights
+        description: Total penerbangan dibatalkan (additive)
+        tests:
+          - not_null
+      - name: total_on_time_flights
+        description: Total penerbangan tepat waktu (tiba <= 15 menit dari jadwal, additive)
+        tests:
+          - not_null
+      - name: total_delayed_flights
+        description: Total penerbangan terlambat (is_arr_delayed = true, additive)
+        tests:
+          - not_null
+      - name: flights_with_valid_arr_delay
+        description: Denominator valid untuk kalkulasi ulang OTP% dan delayed rate di BI (additive)
+        tests:
+          - not_null
+      - name: total_delay_minutes
+        description: Total menit penyebab delay (additive)
+      - name: direct_carrier_delay_minutes
+        description: Total menit delay kategori Direct (carrier_delay_minutes, additive)
+      - name: indirect_late_aircraft_delay_minutes
+        description: Total menit delay kategori Indirect / domino (late_aircraft_delay_minutes, additive)
+      - name: external_delay_minutes
+        description: Total menit delay kategori External (NAS + Weather + Security, additive)
+      - name: weather_delay_minutes
+        description: Total menit delay karena cuaca (additive)
+      - name: nas_delay_minutes
+        description: Total menit delay karena National Air System (additive)
+      - name: security_delay_minutes
+        description: Total menit delay karena keamanan (additive)
+      - name: flights_on_chronic_delay_routes
+        description: Jumlah operated flights pada rute yang pernah mengalami chronic delay (additive)
+      - name: chronic_delay_route_count
+        description: Jumlah rute unik berstatus chronic delay per hari × segmen (semi-additive, jangan di-SUM lintas hari)
+      - name: operated_rate
+        description: Rasio penerbangan operated terhadap scheduled (skala 0–1; semi-additive)
+      - name: cancellation_rate
+        description: Rasio penerbangan cancelled terhadap scheduled (skala 0–1; semi-additive)
+      - name: otp_rate
+        description: Rasio On-Time Performance terhadap flights_with_valid_arr_delay (skala 0–1; semi-additive)
+      - name: delayed_rate
+        description: Rasio penerbangan delayed terhadap flights_with_valid_arr_delay (skala 0–1; semi-additive)
+      - name: total_delay_hours
+        description: Total jam delay (total_delay_minutes / 60, additive)
+      - name: avg_delay_minutes
+        description: Rata-rata menit delay per operated flight (semi-additive)
+      - name: chronic_delay_route_exposure
+        description: Proporsi operated flights pada rute chronic delay (skala 0–1; semi-additive)
+      - name: direct_delay_share
+        description: Proporsi menit delay Direct terhadap total_delay_minutes (skala 0–1; semi-additive)
+      - name: indirect_delay_share
+        description: Proporsi menit delay Indirect terhadap total_delay_minutes (skala 0–1; semi-additive)
+      - name: external_delay_share
+        description: Proporsi menit delay External terhadap total_delay_minutes (skala 0–1; semi-additive)
+
+  - name: rpt_airline_performance
+    description: >
+      Reporting table untuk Dashboard 2 — Airline Performance & Benchmarking Scorecard.
+      Grain: satu baris = satu flight_month_date × carrier_id × route_distance_category.
+      Menyajikan perbandingan OTP%, cancellation rate%, benchmark industri bulanan,
+      distribusi delay_severity, alasan pembatalan, dan kontribusi penyebab delay per maskapai.
+    tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns:
+              - flight_month_date
+              - carrier_id
+              - route_distance_category
+    columns:
+      - name: flight_date_key
+        description: Surrogate key tanggal hari pertama bulan (YYYYMMDD)
+        tests:
+          - not_null
+      - name: flight_month_date
+        description: Tanggal hari pertama bulan (kolom partisi bulanan)
+        tests:
+          - not_null
+      - name: year
+        description: Tahun (2019–2023)
+      - name: quarter
+        description: Kuartal (1–4)
+      - name: quarter_label
+        description: Label kuartal (Q1–Q4)
+      - name: month
+        description: Bulan (1–12)
+      - name: month_name
+        description: Nama bulan lengkap
+      - name: month_name_short
+        description: Nama bulan 3 karakter
+      - name: season
+        description: Musim meteorologis AS
+      - name: covid_period
+        description: Fase COVID-19
+      - name: carrier_id
+        description: Surrogate key maskapai dari dim_carrier
+        tests:
+          - not_null
+      - name: carrier_code
+        description: Kode IATA maskapai
+        tests:
+          - not_null
+      - name: airline_name
+        description: Nama lengkap maskapai
+      - name: carrier_type
+        description: Kategori model bisnis maskapai
+      - name: is_big4_carrier
+        description: Flag Big 4 carriers (AA, DL, UA, WN)
+      - name: is_major_carrier
+        description: Flag major carrier AS
+      - name: route_distance_category
+        description: Kategori jarak rute (Short-Haul s/d Ultra Long-Haul)
+        tests:
+          - not_null
+      - name: total_scheduled_flights
+        description: Total penerbangan terjadwal (additive)
+        tests:
+          - not_null
+      - name: total_operated_flights
+        description: Total penerbangan dioperasikan (additive)
+      - name: total_cancelled_flights
+        description: Total penerbangan dibatalkan (additive)
+      - name: total_on_time_flights
+        description: Total penerbangan tepat waktu (additive)
+      - name: total_delayed_flights
+        description: Total penerbangan terlambat kedatangan (additive)
+      - name: flights_with_valid_arr_delay
+        description: Denominator valid untuk kalkulasi ulang OTP% dan rata-rata arrival delay (additive)
+      - name: flights_with_valid_dep_delay
+        description: Denominator valid untuk rata-rata departure delay (additive)
+      - name: early_flights
+        description: Jumlah penerbangan dengan delay_severity = Early (additive)
+      - name: on_time_within_15_flights
+        description: Jumlah penerbangan dengan delay_severity = On Time (additive)
+      - name: minor_delay_flights
+        description: Jumlah penerbangan dengan delay_severity = Minor Delay (additive)
+      - name: moderate_delay_flights
+        description: Jumlah penerbangan dengan delay_severity = Moderate Delay (additive)
+      - name: severe_delay_flights
+        description: Jumlah penerbangan dengan delay_severity = Severe Delay (additive)
+      - name: extreme_delay_flights
+        description: Jumlah penerbangan dengan delay_severity = Extreme Delay (additive)
+      - name: cancelled_carrier_flights
+        description: Jumlah pembatalan karena Carrier (kode A, additive)
+      - name: cancelled_weather_flights
+        description: Jumlah pembatalan karena Weather (kode B, additive)
+      - name: cancelled_nas_flights
+        description: Jumlah pembatalan karena NAS (kode C, additive)
+      - name: cancelled_security_flights
+        description: Jumlah pembatalan karena Security (kode D, additive)
+      - name: sum_dep_delay_minutes
+        description: Jumlah menit departure delay pada operated flights (additive)
+      - name: sum_arr_delay_minutes_all
+        description: Jumlah menit arrival delay pada seluruh operated flights (additive)
+      - name: sum_arr_delay_minutes_delayed
+        description: Jumlah menit arrival delay khusus delayed flights (additive)
+      - name: total_carrier_delay_minutes
+        description: Total menit carrier delay (additive)
+      - name: total_late_aircraft_delay_minutes
+        description: Total menit late aircraft delay (additive)
+      - name: total_nas_delay_minutes
+        description: Total menit NAS delay (additive)
+      - name: total_weather_delay_minutes
+        description: Total menit weather delay (additive)
+      - name: total_security_delay_minutes
+        description: Total menit security delay (additive)
+      - name: total_external_delay_minutes
+        description: Total menit delay eksternal (NAS + Weather + Security, additive)
+      - name: total_cause_minutes
+        description: Total seluruh menit penyebab delay (additive)
+      - name: industry_otp_rate_pct
+        description: Benchmark OTP% rata-rata industri pada bulan tersebut (0–100, semi-additive)
+      - name: industry_cancellation_rate_pct
+        description: Benchmark cancellation rate% industri pada bulan tersebut (0–100, semi-additive)
+      - name: otp_rate_pct
+        description: OTP% maskapai pada bulan & kategori jarak ini (0–100, semi-additive)
+      - name: delayed_rate_pct
+        description: Persentase penerbangan terlambat (0–100, semi-additive)
+      - name: cancellation_rate_pct
+        description: Persentase pembatalan (0–100, semi-additive)
+      - name: otp_vs_industry_diff_pct
+        description: Selisih OTP% terhadap benchmark industri bulanan dalam poin persentase
+      - name: avg_dep_delay_minutes
+        description: Rata-rata menit departure delay (semi-additive)
+      - name: avg_arr_delay_minutes_all
+        description: Rata-rata menit arrival delay seluruh operated flights (semi-additive)
+      - name: avg_arr_delay_minutes_delayed_only
+        description: Rata-rata menit arrival delay khusus delayed flights (semi-additive)
+      - name: direct_controllable_delay_share_pct
+        description: Porsi menit carrier delay terhadap total_cause_minutes dalam persen (0–100)
+      - name: cascade_delay_share_pct
+        description: Porsi menit late aircraft delay terhadap total_cause_minutes dalam persen (0–100)
+      - name: external_delay_share_pct
+        description: Porsi menit delay eksternal terhadap total_cause_minutes dalam persen (0–100)
+      - name: top_cancellation_reason
+        description: Penyebab pembatalan terbesar pada kombinasi bulan × maskapai × jarak ini
+
+  - name: rpt_airport_congestion
+    description: >
+      Reporting table untuk Dashboard 3 — Airport & Network Hub Congestion.
+      Grain: satu baris = satu flight_month_date × airport_id × carrier_id.
+      Menyatukan metrik peran Origin (Outbound: taxi-out, departure delay) dan
+      Destination (Inbound: taxi-in, arrival delay) dalam satu baris per bandara.
+    tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns:
+              - flight_month_date
+              - airport_id
+              - carrier_id
+    columns:
+      - name: flight_date_key
+        description: Surrogate key hari pertama bulan (YYYYMMDD)
+        tests:
+          - not_null
+      - name: flight_month_date
+        description: Tanggal hari pertama bulan (kolom partisi bulanan)
+        tests:
+          - not_null
+      - name: year
+        description: Tahun (2019–2023)
+      - name: quarter
+        description: Kuartal (1–4)
+      - name: quarter_label
+        description: Label kuartal
+      - name: month
+        description: Bulan (1–12)
+      - name: month_name
+        description: Nama bulan
+      - name: month_name_short
+        description: Nama bulan singkat
+      - name: season
+        description: Musim meteorologis AS
+      - name: covid_period
+        description: Fase COVID-19
+      - name: airport_id
+        description: Surrogate key bandara dari dim_airport
+        tests:
+          - not_null
+      - name: airport_code
+        description: Kode IATA bandara 3 karakter
+        tests:
+          - not_null
+      - name: airport_name
+        description: Nama resmi bandara
+      - name: city_name
+        description: Nama kota bandara
+      - name: state_code
+        description: Kode negara bagian AS
+      - name: us_region
+        description: Region geografis AS (Northeast, Midwest, South, West, Other)
+        tests:
+          - not_null
+      - name: is_major_hub
+        description: True jika termasuk 30 bandara tersibuk AS
+        tests:
+          - not_null
+      - name: carrier_id
+        description: Surrogate key maskapai dari dim_carrier
+        tests:
+          - not_null
+      - name: carrier_code
+        description: Kode IATA maskapai
+      - name: airline_name
+        description: Nama maskapai
+      - name: carrier_type
+        description: Kategori model bisnis maskapai
+      - name: is_big4_carrier
+        description: Flag Big 4 carriers
+      - name: total_airport_scheduled_flights
+        description: Total jadwal keberangkatan + kedatangan pada bandara ini (additive)
+      - name: total_airport_operated_flights
+        description: Total operated keberangkatan + kedatangan (additive)
+      - name: total_airport_cancelled_flights
+        description: Total pembatalan keberangkatan + kedatangan (additive)
+      - name: total_weather_nas_cancelled_flights
+        description: Total pembatalan akibat Weather (B) dan NAS (C) outbound + inbound (additive)
+      - name: outbound_scheduled_flights
+        description: Total keberangkatan terjadwal (additive)
+      - name: outbound_operated_flights
+        description: Total keberangkatan dioperasikan (additive)
+      - name: outbound_cancelled_flights
+        description: Total keberangkatan dibatalkan (additive)
+      - name: outbound_cancelled_weather_nas_flights
+        description: Keberangkatan dibatalkan karena Weather atau NAS (additive)
+      - name: outbound_dep_delayed_flights
+        description: Keberangkatan terlambat > 15 menit (additive)
+      - name: outbound_on_time_flights
+        description: Keberangkatan yang tiba tepat waktu di tujuan (additive)
+      - name: outbound_valid_arr_delay_flights
+        description: Denominator valid Outbound OTP% (additive)
+      - name: outbound_valid_dep_delay_flights
+        description: Denominator valid Outbound Departure Delay (additive)
+      - name: sum_outbound_dep_delay_minutes
+        description: Total menit departure delay keberangkatan (additive)
+      - name: sum_taxi_out_minutes
+        description: Total menit taxi-out sebelum lepas landas (additive)
+      - name: valid_taxi_out_flights
+        description: Jumlah flight dengan data taxi-out valid (additive)
+      - name: outbound_nas_delay_minutes
+        description: Total menit NAS delay pada penerbangan outbound (additive)
+      - name: outbound_weather_delay_minutes
+        description: Total menit Weather delay pada penerbangan outbound (additive)
+      - name: outbound_total_cause_minutes
+        description: Total menit penyebab delay penerbangan outbound (additive)
+      - name: inbound_scheduled_flights
+        description: Total kedatangan terjadwal (additive)
+      - name: inbound_operated_flights
+        description: Total kedatangan dioperasikan (additive)
+      - name: inbound_cancelled_flights
+        description: Total kedatangan dibatalkan (additive)
+      - name: inbound_cancelled_weather_nas_flights
+        description: Kedatangan dibatalkan karena Weather atau NAS (additive)
+      - name: inbound_arr_delayed_flights
+        description: Kedatangan terlambat > 15 menit (additive)
+      - name: inbound_on_time_flights
+        description: Kedatangan tepat waktu (additive)
+      - name: inbound_valid_arr_delay_flights
+        description: Denominator valid Inbound OTP% & Arrival Delay (additive)
+      - name: sum_inbound_arr_delay_minutes
+        description: Total menit arrival delay kedatangan (additive)
+      - name: sum_taxi_in_minutes
+        description: Total menit taxi-in setelah mendarat (additive)
+      - name: valid_taxi_in_flights
+        description: Jumlah flight dengan data taxi-in valid (additive)
+      - name: inbound_nas_delay_minutes
+        description: Total menit NAS delay pada penerbangan inbound (additive)
+      - name: inbound_weather_delay_minutes
+        description: Total menit Weather delay pada penerbangan inbound (additive)
+      - name: inbound_total_cause_minutes
+        description: Total menit penyebab delay penerbangan inbound (additive)
+      - name: outbound_dep_delay_rate_pct
+        description: Persentase keberangkatan terlambat (0–100, semi-additive)
+      - name: outbound_otp_rate_pct
+        description: Persentase keberangkatan yang tiba tepat waktu (0–100, semi-additive)
+      - name: outbound_cancellation_rate_pct
+        description: Persentase pembatalan keberangkatan (0–100, semi-additive)
+      - name: avg_outbound_dep_delay_minutes
+        description: Rata-rata menit departure delay (semi-additive)
+      - name: avg_taxi_out_minutes
+        description: Rata-rata menit taxi-out di bandara asal (semi-additive)
+      - name: inbound_arr_delay_rate_pct
+        description: Persentase kedatangan terlambat (0–100, semi-additive)
+      - name: inbound_otp_rate_pct
+        description: Persentase kedatangan tepat waktu (0–100, semi-additive)
+      - name: inbound_cancellation_rate_pct
+        description: Persentase pembatalan kedatangan (0–100, semi-additive)
+      - name: avg_inbound_arr_delay_minutes
+        description: Rata-rata menit arrival delay (semi-additive)
+      - name: avg_taxi_in_minutes
+        description: Rata-rata menit taxi-in di bandara tujuan (semi-additive)
+
+  - name: rpt_route_performance
+    description: >
+      Reporting table untuk Dashboard 4 — Route Performance & Chronic Delay Watchlist.
+      Grain: satu baris = satu flight_month_date × carrier_id × route_key.
+      Menggabungkan fact_route_monthly dengan atribut bandara asal/tujuan, kategori jarak,
+      rolling 3-month OTP, MoM/YoY change, efisiensi jadwal, serta perbandingan arah balik (directional symmetry).
+    tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns:
+              - flight_month_date
+              - carrier_id
+              - route_key
+    columns:
+      - name: flight_date_key
+        description: Surrogate key hari pertama bulan (YYYYMMDD)
+        tests:
+          - not_null
+      - name: flight_month_date
+        description: Tanggal hari pertama bulan (kolom partisi bulanan)
+        tests:
+          - not_null
+      - name: year
+        description: Tahun (2019–2023)
+      - name: quarter
+        description: Kuartal (1–4)
+      - name: quarter_label
+        description: Label kuartal
+      - name: month
+        description: Bulan (1–12)
+      - name: month_name
+        description: Nama bulan
+      - name: month_name_short
+        description: Nama bulan singkat
+      - name: season
+        description: Musim meteorologis AS
+      - name: covid_period
+        description: Fase COVID-19
+      - name: carrier_id
+        description: Surrogate key maskapai
+        tests:
+          - not_null
+      - name: carrier_code
+        description: Kode IATA maskapai
+        tests:
+          - not_null
+      - name: airline_name
+        description: Nama maskapai
+      - name: carrier_type
+        description: Kategori model bisnis maskapai
+      - name: is_big4_carrier
+        description: Flag Big 4 carriers
+      - name: is_major_carrier
+        description: Flag major carriers
+      - name: route_key
+        description: Kode rute directional ORIGIN-DEST
+        tests:
+          - not_null
+      - name: origin_airport_code
+        description: Kode IATA bandara asal
+      - name: dest_airport_code
+        description: Kode IATA bandara tujuan
+      - name: reverse_route_key
+        description: Kode rute arah sebaliknya DEST-ORIGIN untuk analisis simetri dua arah
+      - name: canonical_route_pair
+        description: Pasangan rute non-directional (mis. ATL <-> LAX) untuk mengelompokkan dua arah
+      - name: origin_airport_id
+        description: Surrogate key bandara asal
+      - name: origin_airport_name
+        description: Nama bandara asal
+      - name: origin_city_name
+        description: Kota bandara asal
+      - name: origin_state_code
+        description: Negara bagian bandara asal
+      - name: origin_us_region
+        description: Region geografis bandara asal
+      - name: origin_is_major_hub
+        description: True jika bandara asal termasuk 30 major hub AS
+      - name: dest_airport_id
+        description: Surrogate key bandara tujuan
+      - name: dest_airport_name
+        description: Nama bandara tujuan
+      - name: dest_city_name
+        description: Kota bandara tujuan
+      - name: dest_state_code
+        description: Negara bagian bandara tujuan
+      - name: dest_us_region
+        description: Region geografis bandara tujuan
+      - name: dest_is_major_hub
+        description: True jika bandara tujuan termasuk 30 major hub AS
+      - name: is_interstate_route
+        description: True jika origin dan destination beda state
+      - name: route_distance_category
+        description: Kategori jarak rute
+      - name: route_distance_miles
+        description: Jarak rute dalam mil
+      - name: is_chronic_delay_route
+        description: True jika OTP < 70% selama 3 bulan berturut-turut dengan >= 30 penerbangan/bulan
+        tests:
+          - not_null
+      - name: is_ever_chronic_route
+        description: True jika rute pernah berstatus chronic delay sepanjang periode pengamatan
+      - name: total_scheduled_flights
+        description: Total penerbangan terjadwal pada rute-bulan ini (additive)
+      - name: total_operated_flights
+        description: Total penerbangan operated pada rute-bulan ini (additive)
+        tests:
+          - not_null
+      - name: total_cancelled_flights
+        description: Total penerbangan dibatalkan pada rute-bulan ini (additive)
+      - name: on_time_flights
+        description: Total penerbangan tepat waktu (additive)
+      - name: delayed_flights
+        description: Total penerbangan terlambat (additive)
+      - name: flights_with_valid_arr_delay
+        description: Denominator valid untuk OTP% (additive)
+      - name: total_carrier_delay_min
+        description: Total menit carrier delay (additive)
+      - name: total_late_aircraft_delay_min
+        description: Total menit late aircraft delay (additive)
+      - name: total_nas_delay_min
+        description: Total menit NAS delay (additive)
+      - name: total_weather_delay_min
+        description: Total menit weather delay (additive)
+      - name: total_security_delay_min
+        description: Total menit security delay (additive)
+      - name: total_delay_minutes
+        description: Total menit delay keseluruhan (additive)
+      - name: sum_arr_delay_minutes_all
+        description: Jumlah menit arrival delay semua operated flights (additive)
+      - name: sum_arr_delay_minutes_delayed
+        description: Jumlah menit arrival delay khusus delayed flights (additive)
+      - name: sum_scheduled_elapsed_minutes
+        description: Total menit durasi terjadwal (additive)
+      - name: sum_actual_elapsed_minutes
+        description: Total menit durasi aktual (additive)
+      - name: sum_air_time_minutes
+        description: Total menit waktu terbang di udara (additive)
+      - name: valid_air_time_flights
+        description: Jumlah penerbangan dengan air_time_minutes valid (additive)
+      - name: otp_rate_pct
+        description: Persentase OTP rute-bulan ini (0–100, semi-additive)
+      - name: otp_rate_3m_avg
+        description: Weighted 3-month rolling average OTP% (0–100)
+      - name: otp_rate_prev_month
+        description: OTP% bulan sebelumnya pada maskapai & rute yang sama
+      - name: otp_rate_same_month_prev_year
+        description: OTP% bulan yang sama tahun lalu pada maskapai & rute yang sama
+      - name: total_chronic_months_for_carrier_route
+        description: Total akumulasi bulan berstatus chronic delay untuk pasangan maskapai × rute ini
+      - name: reverse_operated_flights
+        description: Jumlah operated flights pada rute arah sebaliknya di bulan & maskapai yang sama
+      - name: reverse_otp_rate_pct
+        description: OTP% rute arah sebaliknya di bulan & maskapai yang sama
+      - name: directional_otp_gap_pct
+        description: Selisih OTP% arah ini dikurangi arah sebaliknya (poin persentase)
+      - name: delayed_rate_pct
+        description: Persentase penerbangan delayed (0–100, semi-additive)
+      - name: cancellation_rate_pct
+        description: Persentase pembatalan (0–100, semi-additive)
+      - name: otp_rate_mom_change
+        description: Perubahan OTP% Month-over-Month
+      - name: otp_rate_yoy_change
+        description: Perubahan OTP% Year-over-Year
+      - name: avg_arr_delay_minutes_all
+        description: Rata-rata arrival delay seluruh operated flights (menit)
+      - name: avg_arr_delay_minutes_delayed_only
+        description: Rata-rata arrival delay khusus delayed flights (menit)
+      - name: avg_air_time_minutes
+        description: Rata-rata durasi terbang di udara (menit)
+      - name: schedule_efficiency_ratio
+        description: Rasio aktual vs jadwal (1.0 = sesuai rencana, >1.0 = lebih lambat dari jadwal)
+      - name: otp_performance_band
+        description: Klasifikasi kinerja OTP (Excellent >=85% s/d Critical <60%)
+        tests:
+          - accepted_values:
+              arguments:
+                values:
+                  - No Operations / No Data
+                  - Excellent (>=85%)
+                  - Good (80-85%)
+                  - Fair (70-80%)
+                  - Poor (60-70%)
+                  - Critical (<60%)
+      - name: dominant_delay_cause
+        description: Penyebab delay terbesar di level maskapai × rute × bulan
+
+  - name: rpt_delay_temporal_ops
+    description: >
+      Reporting table untuk Dashboard 5 — Delay Root Cause, Cancellation & Time-of-Day Operations.
+      Grain: satu baris = satu flight_month_date × day_of_week × is_federal_holiday × dep_time_of_day × carrier_id.
+      Mendukung analisis efek domino sepanjang hari, heatmap hari × jam, perbandingan akhir pekan/libur federal,
+      distribusi severity, alasan pembatalan, dan analisis schedule buffer/padding.
+    tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns:
+              - flight_month_date
+              - day_of_week
+              - is_federal_holiday
+              - dep_time_of_day
+              - carrier_id
+    columns:
+      - name: flight_month_date
+        description: Tanggal hari pertama bulan (kolom partisi bulanan)
+        tests:
+          - not_null
+      - name: year
+        description: Tahun (2019–2023)
+      - name: quarter
+        description: Kuartal (1–4)
+      - name: quarter_label
+        description: Label kuartal
+      - name: month
+        description: Bulan (1–12)
+      - name: month_name
+        description: Nama bulan
+      - name: month_name_short
+        description: Nama bulan singkat
+      - name: season
+        description: Musim meteorologis AS
+      - name: covid_period
+        description: Fase COVID-19
+      - name: day_of_week
+        description: Hari dalam minggu (1=Senin s/d 7=Minggu)
+        tests:
+          - not_null
+      - name: day_of_week_name
+        description: Nama hari lengkap
+      - name: day_of_week_name_short
+        description: Nama hari 3 karakter
+      - name: is_weekend
+        description: True jika Sabtu atau Minggu
+      - name: is_weekday
+        description: True jika Senin–Jumat
+      - name: is_federal_holiday
+        description: True jika US Federal Holiday utama
+        tests:
+          - not_null
+      - name: dep_time_of_day
+        description: Kategori blok waktu keberangkatan terjadwal
+        tests:
+          - not_null
+      - name: dep_time_of_day_order
+        description: Urutan kronologis blok waktu keberangkatan (1=Early Morning s/d 8=Unknown)
+        tests:
+          - not_null
+      - name: carrier_id
+        description: Surrogate key maskapai
+        tests:
+          - not_null
+      - name: carrier_code
+        description: Kode IATA maskapai
+      - name: airline_name
+        description: Nama maskapai
+      - name: carrier_type
+        description: Kategori model bisnis maskapai
+      - name: is_big4_carrier
+        description: Flag Big 4 carriers
+      - name: total_scheduled_flights
+        description: Total penerbangan terjadwal (additive)
+        tests:
+          - not_null
+      - name: total_operated_flights
+        description: Total penerbangan dioperasikan (additive)
+      - name: total_cancelled_flights
+        description: Total penerbangan dibatalkan (additive)
+      - name: total_on_time_flights
+        description: Total penerbangan tepat waktu (additive)
+      - name: total_dep_delayed_flights
+        description: Total keberangkatan terlambat > 15 menit (additive)
+      - name: total_arr_delayed_flights
+        description: Total kedatangan terlambat > 15 menit (additive)
+      - name: flights_with_valid_arr_delay
+        description: Denominator valid arrival delay & OTP% (additive)
+      - name: flights_with_valid_dep_delay
+        description: Denominator valid departure delay (additive)
+      - name: early_flights
+        description: Jumlah penerbangan tiba lebih awal (additive)
+      - name: on_time_within_15_flights
+        description: Jumlah penerbangan On Time 0–15 menit (additive)
+      - name: minor_delay_flights
+        description: Jumlah penerbangan Minor Delay (additive)
+      - name: moderate_delay_flights
+        description: Jumlah penerbangan Moderate Delay (additive)
+      - name: severe_delay_flights
+        description: Jumlah penerbangan Severe Delay (additive)
+      - name: extreme_delay_flights
+        description: Jumlah penerbangan Extreme Delay (additive)
+      - name: severe_and_extreme_delay_flights
+        description: Total penerbangan dengan delay > 120 menit (Severe + Extreme, additive)
+      - name: cancelled_carrier_flights
+        description: Pembatalan karena Carrier (kode A, additive)
+      - name: cancelled_weather_flights
+        description: Pembatalan karena Weather (kode B, additive)
+      - name: cancelled_nas_flights
+        description: Pembatalan karena NAS (kode C, additive)
+      - name: cancelled_security_flights
+        description: Pembatalan karena Security (kode D, additive)
+      - name: total_carrier_delay_minutes
+        description: Total menit carrier delay — Direct (additive)
+      - name: total_late_aircraft_delay_minutes
+        description: Total menit late aircraft delay — Indirect/Cascade (additive)
+      - name: total_nas_delay_minutes
+        description: Total menit NAS delay — External (additive)
+      - name: total_weather_delay_minutes
+        description: Total menit weather delay — External (additive)
+      - name: total_security_delay_minutes
+        description: Total menit security delay — External (additive)
+      - name: total_external_delay_minutes
+        description: Total menit delay eksternal (NAS + Weather + Security, additive)
+      - name: total_cause_minutes
+        description: Total menit penyebab delay (additive)
+      - name: primary_carrier_delay_flights
+        description: Jumlah delayed flights dengan primary_delay_cause = Carrier (additive)
+      - name: primary_late_aircraft_delay_flights
+        description: Jumlah delayed flights dengan primary_delay_cause = Late Aircraft (additive)
+      - name: primary_nas_delay_flights
+        description: Jumlah delayed flights dengan primary_delay_cause = NAS (additive)
+      - name: primary_weather_delay_flights
+        description: Jumlah delayed flights dengan primary_delay_cause = Weather (additive)
+      - name: primary_security_delay_flights
+        description: Jumlah delayed flights dengan primary_delay_cause = Security (additive)
+      - name: primary_unattributed_delay_flights
+        description: Jumlah delayed flights dengan primary_delay_cause = Unattributed (additive)
+      - name: sum_dep_delay_minutes
+        description: Total menit departure delay (additive)
+      - name: sum_arr_delay_minutes_all
+        description: Total menit arrival delay seluruh operated flights (additive)
+      - name: sum_arr_delay_minutes_delayed
+        description: Total menit arrival delay khusus delayed flights (additive)
+      - name: sum_scheduled_elapsed_minutes
+        description: Total menit durasi terjadwal (additive)
+      - name: sum_actual_elapsed_minutes
+        description: Total menit durasi aktual (additive)
+      - name: valid_elapsed_flights
+        description: Jumlah penerbangan dengan elapsed time terjadwal & aktual valid (additive)
+      - name: sum_air_time_minutes
+        description: Total menit air time (additive)
+      - name: valid_air_time_flights
+        description: Jumlah penerbangan dengan air time valid (additive)
+      - name: otp_rate_pct
+        description: Persentase OTP (0–100, semi-additive)
+      - name: dep_delay_rate_pct
+        description: Persentase departure delay > 15 menit (0–100, semi-additive)
+      - name: arr_delay_rate_pct
+        description: Persentase arrival delay > 15 menit (0–100, semi-additive)
+      - name: cancellation_rate_pct
+        description: Persentase pembatalan (0–100, semi-additive)
+      - name: severe_extreme_delay_rate_pct
+        description: Persentase penerbangan dengan keterlambatan > 120 menit (0–100, semi-additive)
+      - name: direct_controllable_delay_share_pct
+        description: Persentase kontribusi Carrier Delay terhadap total menit delay (0–100)
+      - name: cascade_delay_share_pct
+        description: Persentase kontribusi Late Aircraft (domino) terhadap total menit delay (0–100)
+      - name: external_delay_share_pct
+        description: Persentase kontribusi External Delay terhadap total menit delay (0–100)
+      - name: avg_dep_delay_minutes
+        description: Rata-rata menit departure delay (semi-additive)
+      - name: avg_arr_delay_minutes_all
+        description: Rata-rata menit arrival delay seluruh operated flights (semi-additive)
+      - name: avg_arr_delay_minutes_delayed_only
+        description: Rata-rata menit arrival delay khusus delayed flights (semi-additive)
+      - name: avg_scheduled_elapsed_minutes
+        description: Rata-rata durasi jadwal penerbangan dalam menit
+      - name: avg_actual_elapsed_minutes
+        description: Rata-rata durasi aktual penerbangan dalam menit
+      - name: avg_schedule_buffer_variance_minutes
+        description: Selisih rata-rata aktual dikurangi jadwal dalam menit (negatif = jadwal punya buffer longgar, positif = jadwal sering melar)
+      - name: schedule_efficiency_ratio
+        description: Rasio aktual vs jadwal (1.0 = tepat sesuai jadwal)
+      - name: avg_air_time_minutes
+        description: Rata-rata durasi di udara dalam menit
+
+  - name: rpt_monthly_trends
+    description: >
+      Reporting time-series bulanan nasional — satu baris per bulan kalender
+      (60 bulan: Januari 2019 – Desember 2023).
+      Menggabungkan spine dim_date, fact_flights, dan fact_route_monthly untuk
+      menyajikan tren MoM, YoY, moving average 3 bulan & 12 bulan, baseline pemulihan
+      terhadap bulan yang sama di 2019 (Pre-Covid), akumulasi YTD, komposisi
+      penyebab delay, dan tren rute chronic delay.
+    columns:
+      - name: flight_date_key
+        description: Surrogate key hari pertama bulan (YYYYMMDD)
+        tests:
+          - unique
+          - not_null
+      - name: flight_month_date
+        description: Tanggal hari pertama bulan (DATE, kolom partisi bulanan)
+        tests:
+          - unique
+          - not_null
+      - name: year_month
+        description: Label periode YYYY-MM untuk sumbu waktu dashboard
+        tests:
+          - unique
+          - not_null
+      - name: year
+        description: Tahun (2019–2023)
+        tests:
+          - not_null
+      - name: quarter
+        description: Nomor kuartal (1–4)
+      - name: quarter_label
+        description: Label kuartal (Q1–Q4)
+      - name: month
+        description: Nomor bulan (1–12)
+        tests:
+          - not_null
+      - name: month_name
+        description: Nama bulan lengkap
+      - name: month_name_short
+        description: Nama bulan 3 karakter
+      - name: season
+        description: Musim meteorologis AS (Winter, Spring, Summer, Fall)
+        tests:
+          - not_null
+      - name: covid_period
+        description: Klasifikasi fase COVID-19 (Pre-Covid, COVID Impact, Recovery)
+        tests:
+          - not_null
+      - name: days_in_month
+        description: Jumlah hari kalender dalam bulan tersebut
+        tests:
+          - not_null
+      - name: weekend_days_in_month
+        description: Jumlah hari Sabtu/Minggu dalam bulan tersebut
+      - name: federal_holidays_in_month
+        description: Jumlah hari libur federal AS utama dalam bulan tersebut
+      - name: active_carriers_count
+        description: Jumlah maskapai aktif yang mengoperasikan jadwal pada bulan tersebut
+      - name: active_routes_count
+        description: Jumlah rute directional unik yang aktif pada bulan tersebut
+      - name: active_origin_airports_count
+        description: Jumlah bandara asal unik yang aktif pada bulan tersebut
+      - name: total_scheduled_flights
+        description: Total penerbangan terjadwal bulan ini (additive)
+        tests:
+          - not_null
+      - name: total_operated_flights
+        description: Total penerbangan yang dioperasikan (is_cancelled = false, additive)
+        tests:
+          - not_null
+      - name: total_cancelled_flights
+        description: Total penerbangan dibatalkan (additive)
+      - name: total_on_time_flights
+        description: Total penerbangan tiba <= 15 menit dari jadwal (additive)
+      - name: total_dep_delayed_flights
+        description: Total keberangkatan terlambat > 15 menit (additive)
+      - name: total_arr_delayed_flights
+        description: Total kedatangan terlambat > 15 menit (additive)
+      - name: flights_with_valid_arr_delay
+        description: Jumlah operated flights dengan arr_delay_minutes valid (denominator OTP%)
+      - name: flights_with_valid_dep_delay
+        description: Jumlah operated flights dengan dep_delay_minutes valid
+      - name: severe_extreme_delay_flights
+        description: Total penerbangan dengan keterlambatan > 120 menit (Severe + Extreme)
+      - name: cancelled_carrier_flights
+        description: Pembatalan karena Carrier (kode A)
+      - name: cancelled_weather_flights
+        description: Pembatalan karena Weather (kode B)
+      - name: cancelled_nas_flights
+        description: Pembatalan karena National Air System (kode C)
+      - name: cancelled_security_flights
+        description: Pembatalan karena Security (kode D)
+      - name: sum_dep_delay_minutes
+        description: Total menit departure delay pada operated flights
+      - name: sum_arr_delay_minutes_all
+        description: Total menit arrival delay pada seluruh operated flights
+      - name: sum_arr_delay_minutes_delayed
+        description: Total menit arrival delay khusus delayed flights
+      - name: sum_taxi_out_minutes
+        description: Total menit taxi-out pada operated flights
+      - name: valid_taxi_out_flights
+        description: Jumlah flight dengan taxi_out_minutes valid
+      - name: sum_taxi_in_minutes
+        description: Total menit taxi-in pada operated flights
+      - name: valid_taxi_in_flights
+        description: Jumlah flight dengan taxi_in_minutes valid
+      - name: total_carrier_delay_minutes
+        description: Total menit carrier delay (Direct)
+      - name: total_late_aircraft_delay_minutes
+        description: Total menit late aircraft delay (Indirect / Cascade)
+      - name: total_nas_delay_minutes
+        description: Total menit NAS delay (External)
+      - name: total_weather_delay_minutes
+        description: Total menit weather delay (External)
+      - name: total_security_delay_minutes
+        description: Total menit security delay (External)
+      - name: total_external_delay_minutes
+        description: Total menit delay eksternal (NAS + Weather + Security)
+      - name: total_delay_minutes
+        description: Total seluruh menit penyebab delay
+      - name: chronic_delay_carrier_route_count
+        description: Jumlah pasangan maskapai × rute berstatus chronic delay pada bulan ini
+      - name: chronic_delay_unique_routes_count
+        description: Jumlah route_key unik dengan minimal satu maskapai berstatus chronic delay bulan ini
+      - name: flights_on_chronic_delay_routes
+        description: Total operated flights pada pasangan maskapai × rute berstatus chronic delay bulan ini
+      - name: avg_daily_scheduled_flights
+        description: Rata-rata penerbangan terjadwal per hari kalender (menormalkan panjang bulan)
+      - name: avg_daily_operated_flights
+        description: Rata-rata penerbangan operated per hari kalender
+      - name: otp_rate_pct
+        description: Persentase On-Time Performance bulanan (0–100)
+      - name: dep_delay_rate_pct
+        description: Persentase keberangkatan terlambat > 15 menit (0–100)
+      - name: arr_delay_rate_pct
+        description: Persentase kedatangan terlambat > 15 menit (0–100)
+      - name: cancellation_rate_pct
+        description: Persentase pembatalan terhadap total scheduled flights (0–100)
+      - name: severe_extreme_delay_rate_pct
+        description: Persentase penerbangan dengan keterlambatan > 120 menit (0–100)
+      - name: chronic_delay_flight_share_pct
+        description: Porsi operated flights yang berada pada rute chronic delay bulan ini (0–100)
+      - name: operated_flights_prev_month
+        description: Total operated flights bulan sebelumnya
+      - name: operated_flights_prev_year
+        description: Total operated flights pada bulan yang sama tahun sebelumnya
+      - name: otp_rate_prev_month
+        description: OTP% bulan sebelumnya
+      - name: otp_rate_prev_year
+        description: OTP% pada bulan yang sama tahun sebelumnya
+      - name: cancellation_rate_prev_month
+        description: Cancellation rate% bulan sebelumnya
+      - name: cancellation_rate_prev_year
+        description: Cancellation rate% bulan yang sama tahun sebelumnya
+      - name: operated_flights_3m_ma
+        description: Moving average 3 bulan untuk total operated flights
+      - name: otp_rate_3m_ma_pct
+        description: Weighted 3-month moving average OTP% (0–100)
+      - name: cancellation_rate_3m_ma_pct
+        description: Weighted 3-month moving average cancellation rate% (0–100)
+      - name: operated_flights_12m_ma
+        description: Moving average 12 bulan untuk total operated flights (mengeliminasi efek musiman)
+      - name: otp_rate_12m_ma_pct
+        description: Weighted 12-month moving average OTP% (0–100)
+      - name: baseline_2019_operated_flights
+        description: Volume operated flights pada bulan kalender yang sama di tahun 2019 (Pre-Covid baseline)
+      - name: baseline_2019_otp_rate_pct
+        description: OTP% pada bulan kalender yang sama di tahun 2019 (Pre-Covid baseline)
+      - name: ytd_scheduled_flights
+        description: Akumulasi Year-to-Date penerbangan terjadwal
+      - name: ytd_operated_flights
+        description: Akumulasi Year-to-Date penerbangan operated
+      - name: ytd_cancelled_flights
+        description: Akumulasi Year-to-Date penerbangan dibatalkan
+      - name: ytd_otp_rate_pct
+        description: OTP% kumulatif Year-to-Date (0–100)
+      - name: operated_flights_mom_change
+        description: Selisih absolut operated flights Month-over-Month
+      - name: operated_flights_mom_pct
+        description: Pertumbuhan operated flights Month-over-Month dalam persen (%)
+      - name: operated_flights_yoy_change
+        description: Selisih absolut operated flights Year-over-Year
+      - name: operated_flights_yoy_pct
+        description: Pertumbuhan operated flights Year-over-Year dalam persen (%)
+      - name: otp_rate_mom_diff_pct
+        description: Perubahan OTP% Month-over-Month dalam poin persentase
+      - name: otp_rate_yoy_diff_pct
+        description: Perubahan OTP% Year-over-Year dalam poin persentase
+      - name: cancellation_rate_mom_diff_pct
+        description: Perubahan cancellation rate% Month-over-Month dalam poin persentase
+      - name: cancellation_rate_yoy_diff_pct
+        description: Perubahan cancellation rate% Year-over-Year dalam poin persentase
+      - name: volume_recovery_vs_2019_pct
+        description: Indeks pemulihan volume penerbangan terhadap bulan yang sama di 2019 (2019 = 100%)
+      - name: otp_diff_vs_2019_pct
+        description: Selisih OTP% terhadap bulan yang sama di 2019 dalam poin persentase
+      - name: total_delay_hours
+        description: Total jam delay bulanan (total_delay_minutes / 60)
+      - name: avg_dep_delay_minutes
+        description: Rata-rata menit departure delay bulanan
+      - name: avg_arr_delay_minutes_all
+        description: Rata-rata menit arrival delay seluruh operated flights
+      - name: avg_arr_delay_minutes_delayed_only
+        description: Rata-rata menit arrival delay khusus penerbangan delayed
+      - name: avg_taxi_out_minutes
+        description: Rata-rata durasi taxi-out bulanan dalam menit
+      - name: avg_taxi_in_minutes
+        description: Rata-rata durasi taxi-in bulanan dalam menit
+      - name: carrier_delay_share_pct
+        description: Kontribusi Carrier Delay terhadap total menit delay (0–100)
+      - name: late_aircraft_delay_share_pct
+        description: Kontribusi Late Aircraft Delay terhadap total menit delay (0–100)
+      - name: nas_delay_share_pct
+        description: Kontribusi NAS Delay terhadap total menit delay (0–100)
+      - name: weather_delay_share_pct
+        description: Kontribusi Weather Delay terhadap total menit delay (0–100)
+      - name: security_delay_share_pct
+        description: Kontribusi Security Delay terhadap total menit delay (0–100)
+      - name: external_delay_share_pct
+        description: Kontribusi gabungan External Delay terhadap total menit delay (0–100)
+      - name: otp_performance_band
+        description: Klasifikasi kinerja OTP bulanan (Excellent >=85% s/d Critical <60%)
+        tests:
+          - accepted_values:
+              arguments:
+                values:
+                  - No Operations / No Data
+                  - Excellent (>=85%)
+                  - Good (80-85%)
+                  - Fair (70-80%)
+                  - Poor (60-70%)
+                  - Critical (<60%)
+      - name: dominant_delay_cause
+        description: Penyebab keterlambatan dominan di level nasional pada bulan tersebut
